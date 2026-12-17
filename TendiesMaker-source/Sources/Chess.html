@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Шахматы</title>
+<style>
+body{background:black;color:white;font:16px system-ui;width:min(96vw,65vh);margin:auto;text-align:center}
+main{display:grid;grid-template-columns:repeat(8,1fr);border-radius:12px;overflow:hidden}
+button,select{background:#393841;color:white;border:0;border-radius:12px;font:inherit;padding:12px;touch-action:manipulation}
+main button{border-radius:0;padding:0;aspect-ratio:1;font: min(9vw,6vh)/1 'Apple Symbols',serif;color:#17132c;background:#edeafa;position:relative}
+main .dark{background:#9984ce}
+main .white{color:white;-webkit-text-stroke:1px #232039}
+main .chosen{background:#ffbf66}
+main .legal:after{content:'';position:absolute;inset:33%;border-radius:50%;background:#06644c}
+main .legal:not(:empty):after{inset:0;background:transparent;border:4px solid #06644c}
+aside{margin:12px 0}
+</style>
+<body><h3 aria-live="polite"></h3><main></main>
+<aside hidden>Превращение <select><option value="q">Ферзь</option><option value="r">Ладья</option><option value="b">Слон</option><option value="n">Конь</option></select></aside>
+<p><button id="undo">Отменить ход</button> <button id="restart">Новая партия</button></p>
+<script>
+function initial() {
+    return {board:[...'rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR'],
+            side:1, rights:'KQkq', ep:-1}
+}
+const color = p => p === '.' ? 0 : p === p.toUpperCase() ? 1 : -1
+const file = i => i % 8
+const row = i => Math.floor(i / 8)
+const piece = (type, side) => side === 1 ? type.toUpperCase() : type
+
+function attacks(board, from, to) {
+    if (from === to) return false
+    const p = board[from]
+    const dx = file(to) - file(from), dy = row(to) - row(from)
+    const x = Math.abs(dx), y = Math.abs(dy)
+    switch (p.toLowerCase()) {
+        case 'p': return x === 1 && dy === -color(p)
+        case 'k': return Math.max(x,y) === 1
+        case 'n': return x*y === 2
+        case 'b': if (x !== y) return false; break
+        case 'r': if (x && y) return false; break
+        case 'q': if (x && y && x !== y) return false; break
+        default: return false
+    }
+    const step = Math.sign(dx) + 8*Math.sign(dy)
+    for (let i=from+step; i!==to; i+=step) if (board[i] !== '.') return false
+    return true
+}
+function danger(board, side, square = board.indexOf(piece('k',side))) {
+    return board.some((p,i) => color(p) === -side && attacks(board,i,square))
+}
+function move(state, from, to, promotion='q') {
+    const {board, side} = state
+    const p = board[from], target = board[to]
+    if (color(p) !== side || color(target) === side || target.toLowerCase() === 'k') return null
+    const next = board.slice()
+    let ep = -1
+    if (p.toLowerCase() === 'p') {
+        const step = -8*side
+        if (file(from) === file(to)) {
+            if (target !== '.') return null
+            if (to === from + 2*step && row(from) === (side === 1 ? 6 : 1) && board[from+step] === '.') {
+                ep = from + step
+            } else if (to !== from + step) return null
+        } else {
+            if (!attacks(board,from,to)) return null
+            if (to === state.ep) next[to-step] = '.'
+            else if (target === '.') return null
+        }
+        next[to] = row(to) === 0 || row(to) === 7 ? piece(promotion,side) : p
+    } else if (p.toLowerCase() === 'k' && Math.abs(to-from) === 2) {
+        const d = Math.sign(to-from)
+        const rook = from + (d === 1 ? 3 : -4)
+        if (!state.rights.includes(piece(d === 1 ? 'k':'q',side)) ||
+            board[rook] !== piece('r',side) || board[from+d] !== '.' || target !== '.' ||
+            (d === -1 && board[from-3] !== '.') || danger(board,side) || danger(board,side,from+d)) return null
+        next[from+d] = board[rook]
+        next[rook] = '.'
+        next[to] = p
+    } else {
+        if (!attacks(board,from,to)) return null
+        next[to] = p
+    }
+    next[from] = '.'
+    if (danger(next,side)) return null
+    const lost = {0:'q',4:'kq',7:'k',56:'Q',60:'KQ',63:'K'}
+    const removed = (lost[from] || '') + (lost[to] || '')
+    const rights = [...state.rights].filter(r => !removed.includes(r)).join('')
+    return {board:next, side:-side, rights, ep}
+}
+function destinations(state, from) {
+    const result = []
+    for (let i=0;i<64;i++) if (move(state,from,i)) result.push(i)
+    return result
+}
+function status(state) {
+    const check = danger(state.board,state.side)
+    const white = state.side === 1
+    if (!state.board.some((p,i) => color(p) === state.side && destinations(state,i).length)) {
+        return check ? (white ? 'Мат · победили чёрные' : 'Мат · победили белые') : 'Пат · ничья'
+    }
+    return (white ? 'Ход белых' : 'Ход чёрных') + (check ? ' · шах' : '')
+}
+
+let state = initial(), chosen = -1, historyStack = []
+const boardView = document.querySelector('main')
+const promotion = document.querySelector('select')
+function tap(i) {
+    const updated = chosen < 0 ? null : move(state,chosen,i,promotion.value)
+    if (updated) {
+        historyStack.push(state)
+        state = updated
+        chosen = -1
+        promotion.value = 'q'
+    } else {
+        chosen = chosen !== i && color(state.board[i]) === state.side ? i : -1
+    }
+    render()
+}
+function render() {
+    const legal = chosen < 0 ? [] : destinations(state,chosen)
+    document.querySelector('h3').textContent = status(state)
+    document.querySelector('aside').hidden = !(chosen >= 0 && state.board[chosen].toLowerCase() === 'p' &&
+        legal.some(i => row(i) === 0 || row(i) === 7))
+    boardView.replaceChildren()
+    state.board.forEach((p,i) => {
+        const cell = document.createElement('button')
+        if (p !== '.') cell.textContent = '♚♛♜♝♞♟'['kqrbnp'.indexOf(p.toLowerCase())] + '\uFE0E'
+        if ((row(i)+file(i))%2) cell.classList.add('dark')
+        if (color(p) === 1) cell.classList.add('white')
+        if (chosen === i) cell.classList.add('chosen')
+        if (legal.includes(i)) cell.classList.add('legal')
+        cell.onclick = () => tap(i)
+        boardView.append(cell)
+    })
+}
+document.querySelector('#undo').onclick = () => {
+    state = historyStack.pop() || state
+    chosen = -1
+    render()
+}
+document.querySelector('#restart').onclick = () => {
+    historyStack = []
+    state = initial()
+    chosen = -1
+    promotion.value = 'q'
+    render()
+}
+render()
+</script></body></html>

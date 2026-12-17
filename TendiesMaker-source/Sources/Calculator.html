@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Калькулятор</title>
+<style>
+body{background:#000;color:white;font:18px system-ui;margin:0 auto;width:min(92vw,440px)}
+output{display:block;text-align:right;font-size:12vw;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;padding:4vh 0}
+main{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+button{color:white;background:#252529;border:none;border-radius:22px;font:600 25px system-ui;height:12vh;touch-action:manipulation}
+button:nth-child(-n+3){background:#484850}
+button:nth-child(4n),button:last-child{background:#7148ef}
+button:active{opacity:.6}
+button:nth-child(17){grid-column:span 2}
+</style>
+<body><h3>Калькулятор</h3><output>0</output><main></main>
+<script>
+let entry = '0', left = null, op = '', fresh = true
+function press(key) {
+    if (key === 'AC' || entry === 'Ошибка') {
+        entry = '0'; left = null; op = ''; fresh = true
+        if (!/^[0-9,]$/.test(key)) return
+    }
+    if (/^[0-9,]$/.test(key)) {
+        if (fresh) entry = '0'
+        fresh = false
+        if (key === ',') {
+            if (!entry.includes('.') && !entry.includes('e')) entry += '.'
+        } else if (entry.replace(/[-.]/g,'').length < 12 && !entry.includes('e')) {
+            entry = entry === '0' ? key : entry + key
+        }
+        return
+    }
+    let n = Number(entry)
+    if (key === '±' || key === '%') {
+        n = key === '±' ? -n : n / 100
+        fresh = false
+    } else {
+        if (op && !fresh) {
+            switch (op) {
+                case '+': n = left + n; break
+                case '−': n = left - n; break
+                case '×': n = left * n; break
+                case '÷': n = left / n; break
+            }
+        }
+        op = key === '=' ? '' : key
+        left = op ? n : null
+        fresh = true
+    }
+    entry = Number.isFinite(n) ? String(Number(n.toPrecision(12))) : 'Ошибка'
+}
+for (const key of 'AC ± % ÷ 7 8 9 × 4 5 6 − 1 2 3 + 0 , ='.split(' ')) {
+    const button = document.createElement('button')
+    button.textContent = key
+    button.onclick = () => {
+        press(key)
+        document.querySelector('output').textContent = entry.replace('.', ',')
+    }
+    document.querySelector('main').append(button)
+}
+</script></body></html>
